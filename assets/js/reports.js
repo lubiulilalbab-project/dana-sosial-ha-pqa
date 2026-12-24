@@ -347,9 +347,10 @@ function buildWhatsAppSummaryText() {
   const unpaidCount = Math.max(activeEmployees.length - paidCount, 0);
 
   // GANTI LINK DI BAWAH INI SESUAI URL APLIKASI ANDA
-  const appLink = 'https://LINK-APLIKASI-ANDA.example.com';
+  const appLink = 'https://lubiulilalbab-project.github.io/dana-sosial-ha-pqa/';
 
   return [
+    `Dear Team,`,
     `*RINGKASAN DANA SOSIAL HA - PQA | PT SHARP*`,
     `Periode Filter: *${yearNum}* (${MONTHS[nowMonth - 1]} ${yearNum})`,
     ``,
