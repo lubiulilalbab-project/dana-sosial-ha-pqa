@@ -548,7 +548,7 @@
       <span>Riwayat</span>
     </button>
     <button class="bottom-item" data-tab="kalender-kerja" type="button">
-          <i data-lucide="calendar-days"></i>
+      <i data-lucide="calendar-days"></i>
       <span>Kalender</span>
     </button>
     <button class="bottom-item" data-tab="info" type="button">
@@ -571,6 +571,13 @@
         <button class="icon-btn" data-close="modalLogin" type="button"><i data-lucide="x"></i></button>
       </div>
       <form id="formLogin" class="modal-body">
+        <div class="form-group">
+          <label for="loginEmail">Pilih Akun</label>
+          <select id="loginEmail" class="form-control">
+            <option value="pqa@gmail.com">Admin PQA</option>
+            <option value="lubiulilalbab@gmail.com">Admin Developer</option>
+          </select>
+        </div>
         <div class="form-group">
           <label for="loginPassword">Password Admin</label>
           <input id="loginPassword" type="password" required placeholder="Masukkan password admin..."
