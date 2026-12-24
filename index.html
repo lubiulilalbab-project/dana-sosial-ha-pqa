@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f3d7a" />
+  <meta name="description"
+    content="Aplikasi pengelolaan dan transparansi Dana Sosial HA - PQA PT SHARP secara real-time." />
+  <title>Dana Sosial HA - PQA | PT SHARP</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+
+  <!-- Library CDN Stabil -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.378.0/dist/umd/lucide.min.js"></script>
+</head>
+
+<body>
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="btnToggleSidebar" class="icon-btn desktop-only" type="button" aria-label="Buka/Tutup Menu">
+        <i data-lucide="menu"></i>
+      </button>
+      <div class="brand-wrap">
+        <span class="sharp-wordmark">SHARP</span>
+        <span class="brand-subtitle">Dana Sosial HA-PQA</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div id="syncStatus" class="sync-pill sync-connecting" title="Status koneksi & sinkronisasi Realtime">
+        <span class="sync-dot"></span>
+        <span class="sync-label">Menghubungkan...</span>
+      </div>
+
+      <button id="btnAdminLogin" class="btn btn-primary btn-sm" type="button">
+        <i data-lucide="shield-check"></i>
+        <span>Masuk Admin</span>
+      </button>
+
+      <div id="adminBadgeGroup" class="admin-group hidden">
+        <span class="admin-pill" id="adminEmailLabel">Admin</span>
+        <button id="btnAdminLogout" class="btn btn-outline-danger btn-sm" type="button">
+          <i data-lucide="log-out"></i>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- SIDEBAR (Desktop & Drawer Mobile) -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header mobile-only">
+        <span class="sidebar-title">Navigasi Menu</span>
+        <button id="btnCloseSidebar" class="icon-btn" type="button" aria-label="Tutup Menu">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <nav class="nav-list" aria-label="Menu Utama">
+        <button class="nav-item active" data-tab="dashboard" type="button">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Dashboard &amp; Dana Sosial</span>
+        </button>
+        <button class="nav-item" data-tab="employees" type="button">
+          <i data-lucide="users"></i>
+          <span>Data Karyawan</span>
+        </button>
+        <button class="nav-item" data-tab="expenses" type="button">
+          <i data-lucide="receipt"></i>
+          <span>Data Pengeluaran</span>
+        </button>
+        <button class="nav-item" data-tab="transactions" type="button">
+          <i data-lucide="history"></i>
+          <span>Riwayat Transaksi</span>
+        </button>
+        <button class="nav-item" data-tab="info" type="button">
+          <i data-lucide="megaphone"></i>
+          <span>Informasi</span>
+        </button>
+        <button class="nav-item" data-tab="kalender-kerja" type="button">
+          <i data-lucide="calendar-days"></i>
+          <span>Kalender Kerja</span>
+        </button>
+        <button class="nav-item" data-tab="about" type="button">
+          <i data-lucide="info"></i>
+          <span>Tentang</span>
+        </button>
+      </nav>
+
+      <div id="adminToolsSidebar" class="sidebar-admin-box hidden">
+        <div class="sidebar-admin-title">Panel Admin</div>
+        <button id="btnBackupJson" class="btn btn-secondary btn-sm btn-block" type="button">
+          <i data-lucide="download"></i>
+          <span>Backup JSON</span>
+        </button>
+        <label class="btn btn-outline btn-sm btn-block cursor-pointer">
+          <i data-lucide="upload"></i>
+          <span>Restore JSON</span>
+          <input id="inputRestoreJson" type="file" accept="application/json,.json" class="hidden" />
+        </label>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <!-- LOADING OVERLAY -->
+      <div id="globalLoading" class="loading-bar hidden" role="status">
+        <div class="spinner"></div>
+        <span>Memuat data dari Supabase...</span>
+      </div>
+
+      <!-- TAB 1: DASHBOARD & DATA DANA SOSIAL -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="page-header">
+          <div>
+            <h1>Dashboard Dana Sosial</h1>
+            <p class="subtitle">Rekap transparansi iuran (Rp10.000/bulan) & penggunaan dana HA - PQA PT SHARP</p>
+          </div>
+          <div class="header-actions">
+            <select id="globalYearFilter" class="form-select" aria-label="Filter Tahun"></select>
+            <button id="btnExportMenu" class="btn btn-outline btn-sm" type="button">
+              <i data-lucide="file-spreadsheet"></i>
+              <span>Ekspor Excel</span>
+            </button>
+            <button id="btnPdfMenu" class="btn btn-primary btn-sm" type="button">
+              <i data-lucide="printer"></i>
+              <span>Cetak PDF</span>
+            </button>
+            <button type="button" id="btnShareWa" class="btn btn-outline">
+              <i data-lucide="share-2"></i>
+              <span>Share WA</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 KARTU RINGKASAN -->
+        <div class="kpi-grid">
+          <div class="card kpi-card kpi-primary">
+            <div class="kpi-icon"><i data-lucide="wallet"></i></div>
+            <div>
+              <div class="kpi-label">Total Saldo</div>
+              <div class="kpi-value" id="kpiBalance">Rp0</div>
+              <div class="kpi-meta" id="kpiYearLabel">Tahun 2026</div>
+            </div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-icon kpi-success"><i data-lucide="trending-up"></i></div>
+            <div>
+              <div class="kpi-label">Total Pemasukan</div>
+              <div class="kpi-value" id="kpiIncome">Rp0</div>
+              <div class="kpi-meta">Seluruh iuran tercatat</div>
+            </div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-icon kpi-danger"><i data-lucide="trending-down"></i></div>
+            <div>
+              <div class="kpi-label">Total Pengeluaran</div>
+              <div class="kpi-value" id="kpiExpense">Rp0</div>
+              <div class="kpi-meta">Seluruh pengeluaran tercatat</div>
+            </div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-icon kpi-info"><i data-lucide="user-check"></i></div>
+            <div>
+              <div class="kpi-label">Karyawan Aktif</div>
+              <div class="kpi-value" id="kpiEmployees">0</div>
+              <div class="kpi-meta" id="kpiMonthStatus">Bulan ini: 0 lunas • 0 belum</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GRAFIK & RINGKASAN BULAN BERJALAN -->
+        <div class="dashboard-grid">
+          <div class="card chart-card">
+            <div class="card-header">
+              <h2>Grafik Pemasukan vs Pengeluaran</h2>
+              <span class="badge badge-blue" id="chartYearBadge">2026</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="financeChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card status-card">
+            <div class="card-header">
+              <h2>Ringkasan Bulan Berjalan</h2>
+              <span class="badge badge-soft" id="currentMonthBadge">-</span>
+            </div>
+            <div class="status-metrics">
+              <div class="status-box paid">
+                <span class="status-num" id="paidCount">0</span>
+                <span class="status-text">Sudah Bayar</span>
+              </div>
+              <div class="status-box unpaid">
+                <span class="status-num" id="unpaidCount">0</span>
+                <span class="status-text">Belum Bayar</span>
+              </div>
+            </div>
+            <div class="legend-list">
+              <div class="legend-item"><span class="dot dot-paid"></span> Lunas / Sesuai (Rp10.000)</div>
+              <div class="legend-item"><span class="dot dot-custom"></span> Nominal Khusus (Kurang/Lebih)</div>
+              <div class="legend-item"><span class="dot dot-empty"></span> Belum Bayar (-)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TABEL REKAP PEMBAYARAN IURAN (FITUR UTAMA) -->
+        <div class="card table-card">
+          <div class="table-toolbar">
+            <div>
+              <h2>Data Dana Sosial</h2>
+              <p class="table-sub" id="recapSummaryText">Total pemasukan tahun terpilih: Rp0</p>
+            </div>
+            <div class="toolbar-controls">
+              <div class="search-box">
+                <i data-lucide="search"></i>
+                <input id="searchPaymentInput" type="search" placeholder="Cari nama atau NPK..." />
+              </div>
+              <select id="filterPaymentSection" class="form-select">
+                <option value="">Semua Bagian</option>
+                <option value="Staff">Staff</option>
+                <option value="Incoming">Incoming</option>
+                <option value="Patrol">Patrol</option>
+                <option value="Outgoing">Outgoing</option>
+                <option value="Line A">Line A</option>
+                <option value="Line B">Line B</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="matrix-table" id="paymentsMatrixTable">
+              <thead>
+                <tr>
+                  <th class="col-no">No</th>
+                  <th class="col-sticky col-name">Nama Karyawan</th>
+
+                  <th>Jan</th>
+                  <th>Feb</th>
+                  <th>Mar</th>
+                  <th>Apr</th>
+                  <th>Mei</th>
+                  <th>Jun</th>
+                  <th>Jul</th>
+                  <th>Agu</th>
+                  <th>Sep</th>
+                  <th>Okt</th>
+                  <th>Nov</th>
+                  <th>Des</th>
+                  <th class="col-total">Total</th>
+                </tr>
+              </thead>
+              <tbody id="paymentsMatrixBody"></tbody>
+            </table>
+          </div>
+          <div id="paymentsEmpty" class="empty-state hidden">
+            <i data-lucide="inbox"></i>
+            <p>Belum ada data pembayaran atau karyawan yang cocok dengan filter.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DATA KARYAWAN -->
+      <section id="tab-employees" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Data Karyawan</h1>
+            <p class="subtitle">Daftar anggota iuran dana sosial HA - PQA PT SHARP</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnExportEmployees" class="btn btn-outline btn-sm" type="button">
+              <i data-lucide="download"></i>
+              <span>Ekspor Excel</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-toolbar">
+            <div class="search-box">
+              <i data-lucide="search"></i>
+              <input id="searchEmployeeInput" type="search" placeholder="Cari nama atau NPK..." />
+            </div>
+            <div class="toolbar-controls">
+              <select id="filterEmployeeSection" class="form-select">
+                <option value="">Semua Bagian</option>
+                <option value="Staff">Staff</option>
+                <option value="Incoming">Incoming</option>
+                <option value="Patrol">Patrol</option>
+                <option value="Outgoing">Outgoing</option>
+                <option value="Line A">Line A</option>
+                <option value="Line B">Line B</option>
+              </select>
+              <select id="filterEmployeeStatus" class="form-select">
+                <option value="">Semua Status</option>
+                <option value="active">Aktif</option>
+                <option value="inactive">Nonaktif</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>No</th>
+                  <th>Nama Karyawan</th>
+                  <th>NPK</th>
+                  <th>Bagian</th>
+                  <th>Status</th>
+                  <th class="admin-col hidden">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="employeesTableBody"></tbody>
+            </table>
+          </div>
+          <div id="employeesEmpty" class="empty-state hidden">
+            <i data-lucide="users"></i>
+            <p>Data karyawan belum tersedia.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: DATA PENGELUARAN -->
+      <section id="tab-expenses" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Data Pengeluaran</h1>
+            <p class="subtitle">Catatan penggunaan dana sosial beserta bukti dokumentasi</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnExportExpenses" class="btn btn-outline btn-sm" type="button">
+              <i data-lucide="download"></i>
+              <span>Ekspor Excel</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card filter-card">
+          <div class="toolbar-controls">
+            <div class="search-box">
+              <i data-lucide="search"></i>
+              <input id="searchExpenseInput" type="search" placeholder="Cari keterangan pengeluaran..." />
+            </div>
+            <select id="filterExpenseMonth" class="form-select">
+              <option value="">Semua Bulan</option>
+              <option value="1">Januari</option>
+              <option value="2">Februari</option>
+              <option value="3">Maret</option>
+              <option value="4">April</option>
+              <option value="5">Mei</option>
+              <option value="6">Juni</option>
+              <option value="7">Juli</option>
+              <option value="8">Agustus</option>
+              <option value="9">September</option>
+              <option value="10">Oktober</option>
+              <option value="11">November</option>
+              <option value="12">Desember</option>
+            </select>
+            <select id="filterExpenseYear" class="form-select"></select>
+          </div>
+        </div>
+
+        <div id="expensesGrid" class="expenses-grid"></div>
+        <div id="expensesEmpty" class="empty-state card hidden">
+          <i data-lucide="receipt"></i>
+          <p>Belum ada data pengeluaran pada periode ini.</p>
+        </div>
+      </section>
+
+      <!-- TAB 4: RIWAYAT TRANSAKSI -->
+      <section id="tab-transactions" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Riwayat Transaksi</h1>
+            <p class="subtitle">Audit log pemasukan iuran & pengeluaran dana sosial</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnExportTransactions" class="btn btn-outline btn-sm" type="button">
+              <i data-lucide="download"></i>
+              <span>Ekspor Excel</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-toolbar">
+            <div class="search-box">
+              <i data-lucide="search"></i>
+              <input id="searchTxInput" type="search" placeholder="Cari nama atau keterangan..." />
+            </div>
+            <div class="toolbar-controls">
+              <select id="filterTxType" class="form-select">
+                <option value="all">Semua Jenis</option>
+                <option value="income">Pemasukan</option>
+                <option value="expense">Pengeluaran</option>
+              </select>
+              <select id="filterTxMonth" class="form-select">
+                <option value="">Semua Bulan</option>
+                <option value="1">Januari</option>
+                <option value="2">Februari</option>
+                <option value="3">Maret</option>
+                <option value="4">April</option>
+                <option value="5">Mei</option>
+                <option value="6">Juni</option>
+                <option value="7">Juli</option>
+                <option value="8">Agustus</option>
+                <option value="9">September</option>
+                <option value="10">Oktober</option>
+                <option value="11">November</option>
+                <option value="12">Desember</option>
+              </select>
+              <select id="filterTxYear" class="form-select"></select>
+              <select id="sortTxOrder" class="form-select">
+                <option value="desc">Terbaru</option>
+                <option value="asc">Terlama</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Jenis</th>
+                  <th>Nama / Keterangan</th>
+                  <th>Periode / Tanggal</th>
+                  <th>Nominal</th>
+                  <th>Bukti / Catatan</th>
+                  <th class="admin-col hidden">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="transactionsTableBody"></tbody>
+            </table>
+          </div>
+          <div id="transactionsEmpty" class="empty-state hidden">
+            <i data-lucide="history"></i>
+            <p>Tidak ada transaksi yang sesuai filter.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: KALENDER KERJA -->
+      <section id="tab-kalender-kerja" class="tab-panel">
+        <div class="panel-header"
+          style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <a class="btn btn-outline" href="https://lubiulilalbab-project.github.io/kalender-kerja-sharp/"
+            target="_blank" rel="noopener noreferrer">
+            <i data-lucide="external-link"></i>
+            <span>Buka Layar Penuh</span>
+          </a>
+        </div>
+        <div class="kalender-frame-wrap">
+          <iframe id="kalenderKerjaFrame" data-src="https://lubiulilalbab-project.github.io/kalender-kerja-sharp/"
+            title="Kalender Kerja Sharp" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+            allowfullscreen></iframe>
+        </div>
+      </section>
+
+      <!-- TAB 5: INFORMASI -->
+      <section id="tab-info" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Informasi & Pengumuman</h1>
+            <p class="subtitle">Pengingat iuran, kegiatan sosial, dan transparansi penggunaan dana</p>
+          </div>
+          <button id="btnAddInfo" class="btn btn-primary btn-sm admin-only hidden" type="button">
+            <i data-lucide="plus"></i>
+            <span>Tambah Informasi</span>
+          </button>
+        </div>
+
+        <div id="infoList" class="info-list"></div>
+        <div id="infoEmpty" class="empty-state card hidden">
+          <i data-lucide="megaphone"></i>
+          <p>Belum ada pengumuman yang dipublikasikan.</p>
+        </div>
+      </section>
+
+      <!-- TAB 7: TENTANG -->
+      <section id="tab-about" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Tentang Aplikasi</h1>
+            <p class="subtitle">Identitas & tata kelola Dana Sosial HA - PQA PT SHARP</p>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <div class="card">
+            <h2>Identitas Aplikasi</h2>
+            <dl class="info-dl">
+              <dt>Nama Aplikasi</dt>
+              <dd>Dana Sosial HA - PQA</dd>
+              <dt>Perusahaan</dt>
+              <dd>PT SHARP Electronics Indonesia</dd>
+              <dt>Divisi / Bagian</dt>
+              <dd>HA - PQA</dd>
+              <dt>Iuran Standar</dt>
+              <dd>Rp10.000 / bulan per karyawan</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <h2>Tujuan & Transparansi</h2>
+            <p>Aplikasi ini dibangun untuk mengelola iuran sosial karyawan secara transparan, akurat, dan real-time.
+              Seluruh karyawan dapat memantau saldo, rekap pembayaran, pengeluaran, serta bukti dokumentasi tanpa perlu
+              login.</p>
+            <p class="mt-2">Perubahan data hanya dapat dilakukan oleh pengurus/admin terautentikasi dengan perlindungan
+              Row Level Security (RLS) di database Supabase.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- BOTTOM NAV (Mobile) -->
+  <nav class="bottom-nav mobile-only" aria-label="Navigasi Mobile">
+    <button class="bottom-item active" data-tab="dashboard" type="button">
+      <i data-lucide="layout-dashboard"></i>
+      <span>Dashboard</span>
+    </button>
+    <button class="bottom-item" data-tab="employees" type="button">
+      <i data-lucide="users"></i>
+      <span>Karyawan</span>
+    </button>
+    <button class="bottom-item" data-tab="expenses" type="button">
+      <i data-lucide="receipt"></i>
+      <span>Keluar</span>
+    </button>
+    <button class="bottom-item" data-tab="transactions" type="button">
+      <i data-lucide="history"></i>
+      <span>Riwayat</span>
+    </button>
+    <button class="bottom-item" data-tab="kalender-kerja" type="button">
+          <i data-lucide="calendar-days"></i>
+      <span>Kalender</span>
+    </button>
+    <button class="bottom-item" data-tab="info" type="button">
+      <i data-lucide="megaphone"></i>
+      <span>Info</span>
+    </button>
+  </nav>
+
+  <!-- FLOATING ACTION BUTTON (Khusus Admin) -->
+  <button id="fabMain" class="fab admin-only hidden" type="button" aria-label="Tambah Data">
+    <i data-lucide="plus"></i>
+  </button>
+
+  <!-- MODAL LOGIN ADMIN -->
+  <div id="modalLogin" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="modal-backdrop" data-close="modalLogin"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="loginTitle">Masuk Admin</h3>
+        <button class="icon-btn" data-close="modalLogin" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <form id="formLogin" class="modal-body">
+        <div class="form-group">
+          <label for="loginPassword">Password Admin</label>
+          <input id="loginPassword" type="password" required placeholder="Masukkan password admin..."
+            autocomplete="current-password" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modalLogin">Batal</button>
+          <button type="submit" class="btn btn-primary">Masuk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PEMBAYARAN -->
+  <div id="modalPayment" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modalPayment"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalPaymentTitle">Input Pembayaran Iuran</h3>
+        <button class="icon-btn" data-close="modalPayment" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <form id="formPayment" class="modal-body">
+        <input type="hidden" id="paymentId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="paymentSection">Bagian</label>
+            <select id="paymentSection" required>
+              <option value="Staff">Staff</option>
+              <option value="Incoming">Incoming</option>
+              <option value="Patrol">Patrol</option>
+              <option value="Outgoing">Outgoing</option>
+              <option value="Line A">Line A</option>
+              <option value="Line B">Line B</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="paymentEmployee">Nama Karyawan</label>
+            <select id="paymentEmployee" required></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="paymentAmount">Nominal (Rp)</label>
+            <input id="paymentAmount" type="text" inputmode="numeric" value="10.000" required />
+          </div>
+          <div class="form-group">
+            <label for="paymentDate">Tanggal Transaksi</label>
+            <input id="paymentDate" type="date" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="paymentMonth">Bulan Periode Iuran</label>
+            <select id="paymentMonth" required>
+              <option value="1">Januari</option>
+              <option value="2">Februari</option>
+              <option value="3">Maret</option>
+              <option value="4">April</option>
+              <option value="5">Mei</option>
+              <option value="6">Juni</option>
+              <option value="7">Juli</option>
+              <option value="8">Agustus</option>
+              <option value="9">September</option>
+              <option value="10">Oktober</option>
+              <option value="11">November</option>
+              <option value="12">Desember</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="paymentYear">Tahun Periode Iuran</label>
+            <input id="paymentYear" type="number" min="2020" max="2100" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="paymentDesc">Keterangan (Opsional)</label>
+          <input id="paymentDesc" type="text" placeholder="Contoh: Bayar di muka untuk bulan berikutnya" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modalPayment">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Pembayaran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL KARYAWAN -->
+  <div id="modalEmployee" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modalEmployee"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="modalEmployeeTitle">Tambah Karyawan</h3>
+        <button class="icon-btn" data-close="modalEmployee" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <form id="formEmployee" class="modal-body">
+        <input type="hidden" id="employeeId" />
+        <div class="form-group">
+          <label for="employeeName">Nama Lengkap</label>
+          <input id="employeeName" type="text" required placeholder="Nama lengkap karyawan" />
+        </div>
+        <div class="form-group">
+          <label for="employeeNpk">NPK</label>
+          <input id="employeeNpk" type="text" placeholder="- jika belum ada" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="employeeSection">Bagian</label>
+            <select id="employeeSection" required>
+              <option value="Staff">Staff</option>
+              <option value="Incoming">Incoming</option>
+              <option value="Patrol">Patrol</option>
+              <option value="Outgoing">Outgoing</option>
+              <option value="Line A">Line A</option>
+              <option value="Line B">Line B</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="employeeStatus">Status</label>
+            <select id="employeeStatus" required>
+              <option value="active">Aktif</option>
+              <option value="inactive">Nonaktif</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modalEmployee">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Karyawan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PENGELUARAN -->
+  <div id="modalExpense" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modalExpense"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalExpenseTitle">Tambah Pengeluaran</h3>
+        <button class="icon-btn" data-close="modalExpense" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <form id="formExpense" class="modal-body">
+        <input type="hidden" id="expenseId" />
+        <input type="hidden" id="expenseExistingUrl" />
+        <input type="hidden" id="expenseExistingPath" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="expenseDate">Tanggal Pengeluaran</label>
+            <input id="expenseDate" type="date" required />
+          </div>
+          <div class="form-group">
+            <label for="expenseAmount">Nominal (Rp)</label>
+            <input id="expenseAmount" type="text" inputmode="numeric" required placeholder="250.000" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="expenseDesc">Keterangan</label>
+          <textarea id="expenseDesc" rows="3" required placeholder="Contoh: Bantuan sosial untuk karyawan"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="expenseImage">Foto Bukti (Opsional)</label>
+          <input id="expenseImage" type="file" accept="image/*" />
+          <div id="expensePreviewWrap" class="preview-wrap hidden">
+            <img id="expensePreviewImg" alt="Preview bukti" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modalExpense">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Pengeluaran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL INFORMASI -->
+  <div id="modalInfo" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modalInfo"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="modalInfoTitle">Tambah Informasi</h3>
+        <button class="icon-btn" data-close="modalInfo" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <form id="formInfo" class="modal-body">
+        <input type="hidden" id="infoId" />
+        <div class="form-group">
+          <label for="infoTitle">Judul</label>
+          <input id="infoTitle" type="text" required placeholder="Judul pengumuman" />
+        </div>
+        <div class="form-group">
+          <label for="infoContent">Isi Informasi</label>
+          <textarea id="infoContent" rows="4" required placeholder="Tulis pengumuman..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modalInfo">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PREVIEW FOTO -->
+  <div id="modalImagePreview" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modalImagePreview"></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Bukti Pengeluaran</h3>
+        <button class="icon-btn" data-close="modalImagePreview" type="button"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body text-center">
+        <img id="previewLightboxImg" class="lightbox-img" alt="Bukti pengeluaran ukuran penuh" />
+      </div>
+    </div>
+  </div>
+
+  <!-- JS MODULES -->
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/supabase.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/dashboard.js"></script>
+  <script src="assets/js/employees.js"></script>
+  <script src="assets/js/payments.js"></script>
+  <script src="assets/js/expenses.js"></script>
+  <script src="assets/js/reports.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+
+</html>
