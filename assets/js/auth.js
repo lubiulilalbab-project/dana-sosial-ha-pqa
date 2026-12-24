@@ -29,7 +29,8 @@ function updateAdminUI() {
   if (sidebarAdmin) sidebarAdmin.classList.toggle('hidden', !isAdmin);
 
   if (emailLabel && window.APP_STATE.user) {
-    emailLabel.textContent = `Admin • ${window.APP_STATE.user.email.split('@')[0]}`;
+    const adminName = window.APP_STATE.user.email.split('@')[0].toUpperCase();
+    emailLabel.textContent = `Admin • ${adminName}`;
     emailLabel.title = window.APP_STATE.user.email;
   }
 
@@ -86,9 +87,19 @@ async function handleLoginSubmit(event) {
     return;
   }
 
-  // Email admin tetap (sesuai akun yang dibuat di Supabase Auth)
-  const email = 'lubiulilalbab@gmail.com';
+  const ALLOWED_ADMINS = [
+    'lubiulilalbab@gmail.com',
+    'pqa@gmail.com', // ganti dengan email admin kedua
+  ];
+
+  const selectEl = document.getElementById('loginEmail');
+  const email = (selectEl ? selectEl.value : ALLOWED_ADMINS[0]).trim();
   const password = document.getElementById('loginPassword').value;
+
+  if (!ALLOWED_ADMINS.includes(email)) {
+    window.APP_UTILS.showToast('error', 'Akses Ditolak', 'Email admin tidak terdaftar.');
+    return;
+  }
 
   if (!password) {
     window.APP_UTILS.showToast('warning', 'Lengkapi Data', 'Password wajib diisi.');
@@ -111,7 +122,7 @@ async function handleLoginSubmit(event) {
     document.getElementById('formLogin').reset();
     window.APP_UTILS.closeModal('modalLogin');
     updateAdminUI();
-    window.APP_UTILS.showToast('success', 'Berhasil Masuk', 'Selamat datang, Admin.');
+    window.APP_UTILS.showToast('success', 'Berhasil Masuk', `Selamat datang, ${data.user.email}.`);
   } catch (err) {
     window.APP_UTILS.showToast('error', 'Login Gagal', err.message || 'Password salah.');
   } finally {
