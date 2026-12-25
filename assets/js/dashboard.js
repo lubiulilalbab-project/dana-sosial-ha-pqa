@@ -165,11 +165,16 @@ function renderPaymentsMatrix(yearNum, employees, payments, standardDues, escape
   const search = (document.getElementById('searchPaymentInput')?.value || '').trim().toLowerCase();
   const sectionFilter = document.getElementById('filterPaymentSection')?.value || '';
 
-  // Map pembayaran tahun terpilih: key = `${employee_id}_${month}`
+// Map pembayaran tahun terpilih: key = `${employee_id}_${month}`
   const paymentMap = new Map();
   payments.forEach((p) => {
     if (Number(p.period_year) === yearNum) {
-      paymentMap.set(`${p.employee_id}_${Number(p.period_month)}`, p);
+      const key = `${p.employee_id}_${Number(p.period_month)}`;
+      const prev = paymentMap.get(key);
+      // Prioritaskan record dengan nominal > 0 jika kebetulan ada duplikat
+      if (!prev || (Number(p.amount) > 0 && Number(prev.amount) <= 0)) {
+        paymentMap.set(key, p);
+      }
     }
   });
 
