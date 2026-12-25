@@ -16,7 +16,10 @@ function populateEmployeeDropdownBySection(section, selectedEmployeeId = null) {
   }
 
   select.innerHTML = candidates
-    .map((e) => `<option value="${e.id}">${window.APP_UTILS.escapeHTML(e.name)} (${window.APP_UTILS.escapeHTML(e.npk || '-')})</option>`)
+    .map(
+      (e) =>
+        `<option value="${e.id}">${window.APP_UTILS.escapeHTML(e.name)} (${window.APP_UTILS.escapeHTML(e.npk || '-')})</option>`
+    )
     .join('');
 
   if (selectedEmployeeId) {
@@ -24,8 +27,30 @@ function populateEmployeeDropdownBySection(section, selectedEmployeeId = null) {
   }
 }
 
+function findExistingPayment(employeeId, month, year) {
+  return window.APP_STATE.payments.find(
+    (p) =>
+      p.employee_id === employeeId &&
+      Number(p.period_month) === Number(month) &&
+      Number(p.period_year) === Number(year)
+  );
+}
+
 function openPaymentModal(prefill = {}) {
   if (!window.APP_STATE.isAdmin) return;
+
+  const targetMonth = Number(prefill.month || new Date().getMonth() + 1);
+  const targetYear = Number(prefill.year || window.APP_STATE.selectedYear);
+
+  // Jika sudah ada catatan untuk periode ini (termasuk amount 0), alihkan ke mode Edit
+  if (prefill.employeeId) {
+    const existing = findExistingPayment(prefill.employeeId, targetMonth, targetYear);
+    if (existing) {
+      openEditPaymentModal(existing.id);
+      return;
+    }
+  }
+
   document.getElementById('formPayment').reset();
   document.getElementById('paymentId').value = '';
 
@@ -42,8 +67,8 @@ function openPaymentModal(prefill = {}) {
     prefill.amount ?? window.APP_CONFIG.STANDARD_DUES
   );
   document.getElementById('paymentDate').value = prefill.paymentDate || window.APP_UTILS.todayISO();
-  document.getElementById('paymentMonth').value = String(prefill.month || new Date().getMonth() + 1);
-  document.getElementById('paymentYear').value = String(prefill.year || window.APP_STATE.selectedYear);
+  document.getElementById('paymentMonth').value = String(targetMonth);
+  document.getElementById('paymentYear').value = String(targetYear);
   document.getElementById('paymentDesc').value = prefill.description || '';
   document.getElementById('modalPaymentTitle').textContent = 'Input Pembayaran Iuran';
 
@@ -106,28 +131,36 @@ async function handlePaymentSubmit(event) {
     return;
   }
 
-  const payload = {
-    employee_id: employeeId,
-    amount,
-    payment_date: paymentDate,
-    period_month: periodMonth,
-    period_year: periodYear,
-    description,
-    is_migration: false
-  };
-
   window.APP_UTILS.setLoading(true);
   try {
-    if (id) {
-      const { error } = await window.dbClient.from('payments').update(payload).eq('id', id);
+    // Jika diedit menjadi 0 pada data yang sudah ada, hapus record agar kembali kosong (-)
+    if (id && amount === 0) {
+      const { error } = await window.dbClient.from('payments').delete().eq('id', id);
       if (error) throw error;
-      await window.SUPABASE_API.logAudit('payments', id, 'UPDATE', payload);
-      window.APP_UTILS.showToast('success', 'Pembayaran Diperbarui');
+      await window.SUPABASE_API.logAudit('payments', id, 'DELETE');
+      window.APP_UTILS.showToast('success', 'Catatan Pembayaran Dihapus');
     } else {
-      const { data, error } = await window.dbClient.from('payments').insert(payload).select().single();
-      if (error) throw error;
-      await window.SUPABASE_API.logAudit('payments', data.id, 'INSERT', payload);
-      window.APP_UTILS.showToast('success', 'Pembayaran Tersimpan');
+      const payload = {
+        employee_id: employeeId,
+        amount,
+        payment_date: paymentDate,
+        period_month: periodMonth,
+        period_year: periodYear,
+        description,
+        is_migration: false
+      };
+
+      if (id) {
+        const { error } = await window.dbClient.from('payments').update(payload).eq('id', id);
+        if (error) throw error;
+        await window.SUPABASE_API.logAudit('payments', id, 'UPDATE', payload);
+        window.APP_UTILS.showToast('success', 'Pembayaran Diperbarui');
+      } else {
+        const { data, error } = await window.dbClient.from('payments').insert(payload).select().single();
+        if (error) throw error;
+        await window.SUPABASE_API.logAudit('payments', data.id, 'INSERT', payload);
+        window.APP_UTILS.showToast('success', 'Pembayaran Tersimpan');
+      }
     }
 
     window.APP_UTILS.closeModal('modalPayment');
